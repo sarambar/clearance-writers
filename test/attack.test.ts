@@ -34,11 +34,12 @@ describe("hostile input", () => {
     { name: "ttl over the hard ceiling", request: hostileAdd({ ttlSeconds: 3601 }), code: "invalid_ttl" },
     { name: "reserved azure name", request: hostileAdd({ ruleName: "AllowAllWindowsAzureIps" }), code: "invalid_rule_name" },
     { name: "foreign rule name", request: hostileAdd({ ruleName: "office-vpn" }), code: "invalid_rule_name" },
-    { name: "shell metacharacters", request: hostileAdd({ ruleName: "clearance-jobtoken;rm" }), code: "invalid_rule_name" },
-    { name: "newline in the name", request: hostileAdd({ ruleName: "clearance-jobtoken1\n" }), code: "invalid_rule_name" },
-    { name: "zero width in the name", request: hostileAdd({ ruleName: "clearance-jobtoken1\u200b" }), code: "invalid_rule_name" },
-    { name: "path traversal in the name", request: hostileAdd({ ruleName: "clearance-../../office" }), code: "invalid_rule_name" },
-    { name: "overlong name", request: hostileAdd({ ruleName: `clearance-${"a".repeat(200)}` }), code: "invalid_rule_name" },
+    { name: "retired prefix", request: hostileAdd({ ruleName: "clearance-jobtoken1" }), code: "invalid_rule_name" },
+    { name: "shell metacharacters", request: hostileAdd({ ruleName: "sarambar-jobtoken;rm" }), code: "invalid_rule_name" },
+    { name: "newline in the name", request: hostileAdd({ ruleName: "sarambar-jobtoken1\n" }), code: "invalid_rule_name" },
+    { name: "zero width in the name", request: hostileAdd({ ruleName: "sarambar-jobtoken1\u200b" }), code: "invalid_rule_name" },
+    { name: "path traversal in the name", request: hostileAdd({ ruleName: "sarambar-../../office" }), code: "invalid_rule_name" },
+    { name: "overlong name", request: hostileAdd({ ruleName: `sarambar-${"a".repeat(200)}` }), code: "invalid_rule_name" },
     {
       name: "resource id traversal",
       request: hostileAdd({
@@ -189,7 +190,7 @@ describe("hostile input", () => {
     });
     const removed = await writer.removeRule({
       resourceId,
-      ruleName: "office-vpn" as unknown as "clearance-jobtoken1",
+      ruleName: "office-vpn" as unknown as "sarambar-jobtoken1",
       ledgerOwned: true,
     });
     assert.equal(removed.ok, false);
@@ -200,13 +201,13 @@ describe("hostile input", () => {
     assert.equal(fake.rulesFor(resourceId)?.length, 1);
   });
 
-  it("refuses a clearance-looking delete when ledger ownership is not asserted", async () => {
+  it("refuses a sarambar-looking delete when ledger ownership is not asserted", async () => {
     const { fake, writer, resourceId } = harness("sql", {
-      rules: [{ name: "clearance-please-delete", startIpv4: IP, endIpv4: IP }],
+      rules: [{ name: "sarambar-please-delete", startIpv4: IP, endIpv4: IP }],
     });
     const removed = await writer.removeRule({
       resourceId,
-      ruleName: "clearance-please-delete",
+      ruleName: "sarambar-please-delete",
       ledgerOwned: false as unknown as true,
     });
     assert.equal(removed.ok, false);
@@ -306,7 +307,12 @@ describe("hostile input", () => {
       audit: new MemoryAuditSink(),
       sleep: async () => undefined,
     });
-    for (const ruleName of ["office-vpn", "clearance-jobtoken1", "clearance-please-delete"]) {
+    for (const ruleName of [
+      "office-vpn",
+      "sarambar-jobtoken1",
+      "sarambar-please-delete",
+      "clearance-1700000600-01HF7YAT00S5WARN4TQ5A8XEWP",
+    ]) {
       const opened = await provider.openRule({
         ledgerOwned: true,
         resourceId: SQL_ID,

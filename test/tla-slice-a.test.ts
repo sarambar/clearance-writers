@@ -20,7 +20,7 @@ import {
 } from "../src/index.js";
 import { FOREIGN_IP, IP, NOW, PG_ID, RULE, SQL_ID, TOKEN, addRequest } from "./helpers.js";
 
-const LEASE_RULE = "clearance-1700000600-01HF7YAT00S5WARN4TQ5A8XEWP";
+const LEASE_RULE = "sarambar-1700000600-01HF7YAT00S5WARN4TQ5A8XEWP";
 const PUBLIC_IP = "8.8.8.8";
 
 function makeJwt(expSeconds: number): string {

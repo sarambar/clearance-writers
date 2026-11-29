@@ -54,7 +54,7 @@ describe("lessons", () => {
     const { fake, writer, resourceId } = harness("sql");
     const matched = await writer.addRule(addRequest(resourceId, { expectedLocation: "centralus" }));
     assert.equal(matched.ok, true);
-    const mismatched = await writer.addRule(addRequest(resourceId, { expectedLocation: "eastus", ruleName: "clearance-jobtoken2" }));
+    const mismatched = await writer.addRule(addRequest(resourceId, { expectedLocation: "eastus", ruleName: "sarambar-jobtoken2" }));
     assert.equal(mismatched.ok, false);
     if (!mismatched.ok) {
       assert.equal(mismatched.error.code, "location_mismatch");

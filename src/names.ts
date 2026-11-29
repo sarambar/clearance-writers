@@ -4,8 +4,11 @@
 import { containsDisallowedCharacters, escapeForOutput } from "./codec.js";
 import { writerError, type WriterError } from "./errors.js";
 
-/** Clearance rule names start with this exact prefix. Comparison is case-sensitive. */
-export const CLEARANCE_RULE_PREFIX = "clearance-";
+/**
+ * Firewall rule names start with this exact prefix. Comparison is case-sensitive.
+ * Customers searching a server for Sarambar rules look for this string.
+ */
+export const SARAMBAR_RULE_PREFIX = "sarambar-";
 
 /**
  * Characters Azure SQL and PostgreSQL Flexible Server both allow in a firewall
@@ -19,33 +22,37 @@ export const RESERVED_FIREWALL_RULE_NAMES = [
   "AllowAllWindowsAzureIps",
 ] as const;
 
-/** Child-writer allowlist. The canonical `clearance-<expiry>-<ulid>` name is a subset of this pattern. */
-export const RULE_NAME = /^clearance-[0-9A-Za-z_-]{8,118}$/;
+/**
+ * Wider child-writer allowlist. `sarambar-` is 9 characters, so 8 to 119
+ * following characters keep the whole name inside 17 to 128.
+ * The canonical `sarambar-<expiry>-<ulid>` name is a subset of this pattern.
+ */
+export const SARAMBAR_ALLOWLIST = /^sarambar-[0-9A-Za-z_-]{8,119}$/;
 
 /**
- * Canonical name for one Clearance firewall rule on Azure SQL and PostgreSQL
- * Flexible Server: clearance-<positive unix seconds>-<26-char Crockford Base32 ULID>.
- * Shortest match is 38 characters. Longest match is 50. Both sit inside SQL's
+ * Canonical name for one firewall rule on Azure SQL and PostgreSQL Flexible
+ * Server: sarambar-<positive unix seconds>-<26-char Crockford Base32 ULID>.
+ * Shortest match is 37 characters. Longest match is 49. Both sit inside SQL's
  * 1–128 limit and PostgreSQL Flexible Server's 3–128 limit, and every character
  * is in CLOUD_RULE_NAME_CHARACTERS.
  */
-export const CLEARANCE_RULE_NAME = /^clearance-([1-9][0-9]{0,12})-([0-9A-HJKMNP-TV-Z]{26})$/;
+export const SARAMBAR_RULE_NAME = /^sarambar-([1-9][0-9]{0,12})-([0-9A-HJKMNP-TV-Z]{26})$/;
 
-/** `clearance-` + 1 expiry digit + hyphen + 26-character ULID. */
-export const CLEARANCE_RULE_NAME_MIN_LENGTH = CLEARANCE_RULE_PREFIX.length + 1 + 1 + 26;
+/** `sarambar-` + 1 expiry digit + hyphen + 26-character ULID. */
+export const SARAMBAR_RULE_NAME_MIN_LENGTH = SARAMBAR_RULE_PREFIX.length + 1 + 1 + 26;
 
-/** `clearance-` + 13 expiry digits + hyphen + 26-character ULID. */
-export const CLEARANCE_RULE_NAME_MAX_LENGTH = CLEARANCE_RULE_PREFIX.length + 13 + 1 + 26;
+/** `sarambar-` + 13 expiry digits + hyphen + 26-character ULID. */
+export const SARAMBAR_RULE_NAME_MAX_LENGTH = SARAMBAR_RULE_PREFIX.length + 13 + 1 + 26;
 
-export interface ParsedClearanceRuleName {
+export interface ParsedSarambarRuleName {
   ruleName: string;
   expiresAtSeconds: number;
   ulid: string;
 }
 
-export function parseClearanceRuleName(
+export function parseSarambarRuleName(
   input: unknown,
-): { ok: true; value: ParsedClearanceRuleName } | { ok: false; error: WriterError } {
+): { ok: true; value: ParsedSarambarRuleName } | { ok: false; error: WriterError } {
   if (typeof input !== "string") {
     return { ok: false, error: writerError({ code: "invalid_rule_name", message: "Rule name must be a string." }) };
   }
@@ -64,13 +71,13 @@ export function parseClearanceRuleName(
       }),
     };
   }
-  const match = CLEARANCE_RULE_NAME.exec(input);
+  const match = SARAMBAR_RULE_NAME.exec(input);
   if (match === null) {
     return {
       ok: false,
       error: writerError({
         code: "invalid_rule_name",
-        message: "Rule name must match clearance-<expiry>-<ulid>.",
+        message: "Rule name must match sarambar-<expiry>-<ulid>.",
       }),
     };
   }
@@ -87,7 +94,7 @@ export function parseClearanceRuleName(
   };
 }
 
-export function parseRuleName(
+export function parseSarambarAllowlistName(
   input: unknown,
 ): { ok: true; value: string } | { ok: false; error: WriterError } {
   if (typeof input !== "string") {
@@ -109,20 +116,20 @@ export function parseRuleName(
     };
   }
   const reserved = RESERVED_FIREWALL_RULE_NAMES.some((name) => name.toLowerCase() === input.toLowerCase());
-  if (reserved || !RULE_NAME.test(input)) {
+  if (reserved || !SARAMBAR_ALLOWLIST.test(input)) {
     return {
       ok: false,
       error: writerError({
         code: "invalid_rule_name",
-        message: `Rule name ${escapeForOutput(input)} must match ${CLEARANCE_RULE_PREFIX} plus 8 to 118 letters, digits, underscores, or hyphens.`,
+        message: `Rule name ${escapeForOutput(input)} must match ${SARAMBAR_RULE_PREFIX} plus 8 to 119 letters, digits, underscores, or hyphens.`,
       }),
     };
   }
   return { ok: true, value: input };
 }
 
-export function isClearanceRuleName(name: string): boolean {
-  return parseRuleName(name).ok;
+export function isSarambarRuleName(name: string): boolean {
+  return parseSarambarAllowlistName(name).ok;
 }
 
 export function parseOpaqueResourceId(

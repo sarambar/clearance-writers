@@ -8,7 +8,7 @@ import {
   AZURE_SQL_RULE_PROVIDER_ACTIONS,
   MemoryAuditSink,
   createAzureSqlRuleProvider,
-  parseClearanceRuleName,
+  parseSarambarRuleName,
   type HttpTransport,
 } from "../src/index.js";
 import type { HttpRequest, HttpResponse } from "../src/azure/http.js";
@@ -16,9 +16,9 @@ import { SQL_ID, TOKEN } from "./helpers.js";
 
 const IP = "8.8.8.8";
 
-const LEASE_RULE = "clearance-1700000600-01HF7YAT00S5WARN4TQ5A8XEWP";
-const LEASE_RULE_SAME_ULID = "clearance-1700000900-01HF7YAT00S5WARN4TQ5A8XEWP";
-const LEASE_RULE_EXPIRED = "clearance-1699999000-01HF7YAT00S5WARN4TQ5A8XEWQ";
+const LEASE_RULE = "sarambar-1700000600-01HF7YAT00S5WARN4TQ5A8XEWP";
+const LEASE_RULE_SAME_ULID = "sarambar-1700000900-01HF7YAT00S5WARN4TQ5A8XEWP";
+const LEASE_RULE_EXPIRED = "sarambar-1699999000-01HF7YAT00S5WARN4TQ5A8XEWQ";
 const PIN_SHA = "0123456789abcdef0123456789abcdef01234567";
 
 class StrictSqlArm implements HttpTransport {
@@ -131,24 +131,25 @@ describe("azure sql single-rule provider (Slice 2)", () => {
     ]);
   });
 
-  it("validates clearance-<expiry>-<ulid> rule names strictly", () => {
-    const parsed = parseClearanceRuleName(LEASE_RULE);
+  it("validates sarambar-<expiry>-<ulid> rule names strictly", () => {
+    const parsed = parseSarambarRuleName(LEASE_RULE);
     assert.equal(parsed.ok, true);
     if (parsed.ok) {
       assert.equal(parsed.value.expiresAtSeconds, 1700000600);
       assert.equal(parsed.value.ulid, "01HF7YAT00S5WARN4TQ5A8XEWP");
     }
     for (const bad of [
-      "clearance-01HF7YAT00S5WARN4TQ5A8XEWP",
-      "clearance-jobtoken1",
+      "sarambar-01HF7YAT00S5WARN4TQ5A8XEWP",
+      "sarambar-jobtoken1",
+      "clearance-1700000600-01HF7YAT00S5WARN4TQ5A8XEWP",
       "AllowAllWindowsAzureIps",
       "customer-office",
-      "clearance-0-01HF7YAT00S5WARN4TQ5A8XEWP",
-      "clearance-1700000600-lowercaseulid00000000000000",
-      "clearance-1700000600-01HF7YAT00S5WARN4TQ5A8XEWI",
+      "sarambar-0-01HF7YAT00S5WARN4TQ5A8XEWP",
+      "sarambar-1700000600-lowercaseulid00000000000000",
+      "sarambar-1700000600-01HF7YAT00S5WARN4TQ5A8XEWI",
       "prefix-1700000600-01HF7YAT00S5WARN4TQ5A8XEWP",
     ]) {
-      assert.equal(parseClearanceRuleName(bad).ok, false, bad);
+      assert.equal(parseSarambarRuleName(bad).ok, false, bad);
     }
   });
 
@@ -247,7 +248,7 @@ describe("azure sql single-rule provider (Slice 2)", () => {
     }
   });
 
-  it("open read-back fails closed and removes OUR rule when our clearance- rule has a range, wrong IP, or an extra clearance- rule exists for the same lease", async () => {
+  it("open read-back fails closed and removes OUR rule when our sarambar- rule has a range, wrong IP, or an extra sarambar- rule exists for the same lease", async () => {
     const armRange = new StrictSqlArm();
     armRange.listOverride = (name, props) =>
       name === LEASE_RULE ? { startIpAddress: IP, endIpAddress: "8.8.8.20" } : props;
@@ -367,13 +368,18 @@ describe("azure sql single-rule provider (Slice 2)", () => {
     }
   });
 
-  it("refuses names outside clearance-<expiry>-<ulid> before any ARM call and detects leftover after delete", async () => {
+  it("refuses names outside sarambar-<expiry>-<ulid> before any ARM call and detects leftover after delete", async () => {
     const arm = new StrictSqlArm();
     arm.rules.set("customer-vpn", { startIpAddress: "1.1.1.1", endIpAddress: "1.1.1.1" });
     arm.rules.set(LEASE_RULE, { startIpAddress: IP, endIpAddress: IP });
     const { provider } = makeProvider(arm);
 
-    for (const ruleName of ["customer-vpn", "clearance-jobtoken1", "clearance-1700000600-01HF7YAT00S5WARN4TQ5A8XEWI"]) {
+    for (const ruleName of [
+      "customer-vpn",
+      "sarambar-jobtoken1",
+      "clearance-1700000600-01HF7YAT00S5WARN4TQ5A8XEWP",
+      "sarambar-1700000600-01HF7YAT00S5WARN4TQ5A8XEWI",
+    ]) {
       const refused = await provider.closeRule({
         ledgerOwned: true,
         resourceId: SQL_ID,
@@ -410,15 +416,16 @@ describe("azure sql single-rule provider (Slice 2)", () => {
     }
   });
 
-  it("listClearanceRules returns only clearance-<expiry>-<ulid> rules with parsed expiry and hides customer rules", async () => {
+  it("listSarambarRules returns only sarambar-<expiry>-<ulid> rules with parsed expiry and hides customer rules", async () => {
     const arm = new StrictSqlArm();
     arm.rules.set("customer-secret-rule", { startIpAddress: "1.1.1.1", endIpAddress: "1.1.1.1" });
-    arm.rules.set("clearance-jobtoken1", { startIpAddress: "2.2.2.2", endIpAddress: "2.2.2.2" });
+    arm.rules.set("sarambar-jobtoken1", { startIpAddress: "2.2.2.2", endIpAddress: "2.2.2.2" });
+    arm.rules.set("clearance-1700000600-01HF7YAT00S5WARN4TQ5A8XEWP", { startIpAddress: "3.3.3.3", endIpAddress: "3.3.3.3" });
     arm.rules.set(LEASE_RULE, { startIpAddress: IP, endIpAddress: IP });
     arm.rules.set(LEASE_RULE_EXPIRED, { startIpAddress: "9.9.9.9", endIpAddress: "9.9.9.9" });
     const { provider, audit } = makeProvider(arm);
 
-    const listed = await provider.listClearanceRules({ resourceId: SQL_ID });
+    const listed = await provider.listSarambarRules({ resourceId: SQL_ID });
     assert.equal(listed.ok, true);
     if (listed.ok) {
       assert.deepEqual(
@@ -429,7 +436,8 @@ describe("azure sql single-rule provider (Slice 2)", () => {
         ],
       );
       assert.equal(JSON.stringify(listed.value).includes("customer-secret-rule"), false);
-      assert.equal(JSON.stringify(listed.value).includes("clearance-jobtoken1"), false);
+      assert.equal(JSON.stringify(listed.value).includes("sarambar-jobtoken1"), false);
+      assert.equal(JSON.stringify(listed.value).includes("clearance-1700000600"), false);
     }
     assert.equal(JSON.stringify(audit.events).includes("customer-secret-rule"), false);
   });

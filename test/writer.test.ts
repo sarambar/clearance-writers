@@ -38,7 +38,7 @@ describe("azure sql writer", () => {
     const rules = fake.rulesFor(SQL_ID);
     assert.deepEqual(
       rules?.map((rule) => rule.name).sort(),
-      ["clearance-jobtoken1", "office-vpn"],
+      ["office-vpn", "sarambar-jobtoken1"],
     );
     assert.equal(methods(fake).some((line) => line.startsWith("PUT") && line.endsWith("/firewallRules")), false);
     assert.equal(methods(fake).some((line) => line.endsWith(`/firewallRules/${RULE}`)), true);
