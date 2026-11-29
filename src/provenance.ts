@@ -1,7 +1,7 @@
 // Copyright 2026 Sarambar
 // SPDX-License-Identifier: Apache-2.0
 
-export const WRITERS_VERSION = "0.0.0";
+export const WRITERS_VERSION = "0.1.0";
 
 const SHA_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 

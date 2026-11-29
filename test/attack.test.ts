@@ -290,4 +290,44 @@ describe("hostile input", () => {
     }
     assert.equal(seen.some((url) => url.includes("169.254.169.254")), false);
   });
+
+  it("refuses a non-exact SQL rule name before any ARM call", async () => {
+    const requests: string[] = [];
+    const transport: HttpTransport = {
+      async send(request) {
+        requests.push(`${request.method} ${request.url}`);
+        return { status: 500, headers: {}, body: "" };
+      },
+    };
+    const { MemoryAuditSink, createAzureSqlRuleProvider } = await import("../src/index.js");
+    const provider = createAzureSqlRuleProvider({
+      transport,
+      tokenProvider: { async getToken() { return TOKEN; } },
+      audit: new MemoryAuditSink(),
+      sleep: async () => undefined,
+    });
+    for (const ruleName of ["office-vpn", "clearance-jobtoken1", "clearance-please-delete"]) {
+      const opened = await provider.openRule({
+        ledgerOwned: true,
+        resourceId: SQL_ID,
+        ruleName,
+        ipv4: IP,
+        ttlSeconds: 60,
+      });
+      assert.equal(opened.ok, false, ruleName);
+      if (!opened.ok) {
+        assert.equal(opened.error.code, "invalid_rule_name", ruleName);
+      }
+      const removed = await provider.closeRule({
+        ledgerOwned: true,
+        resourceId: SQL_ID,
+        ruleName,
+      });
+      assert.equal(removed.ok, false, ruleName);
+      if (!removed.ok) {
+        assert.equal(removed.error.code, "invalid_rule_name", ruleName);
+      }
+    }
+    assert.deepEqual(requests, []);
+  });
 });

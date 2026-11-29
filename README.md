@@ -76,7 +76,13 @@ The default policy accepts one public IPv4 host. RFC 5737 documentation ranges (
 
 `0.0.0.0` (Allow Azure services, including other customers) and `0.0.0.0/0` are refused unless the caller passes an explicit policy that turns on `allowAzureServicesRule` or `allowDefaultRoute`. The Clearance default does not. Hyphen ranges are refused. IPv6 is refused. The adapter writes Azure `startIpAddress` and `endIpAddress`. For one host they are equal.
 
-Rule names match `clearance-` plus 8 to 118 characters from `[0-9A-Za-z_-]`, 128 characters maximum. `AllowAllAzureIPs` and `AllowAllWindowsAzureIps` are refused. Resource ids are allowlisted per adapter. Control characters, zero-width characters, and non-NFC text are refused.
+Azure SQL and PostgreSQL Flexible Server use one rule name: `clearance-<expiry>-<ulid>`. `clearance-` is exact and case-sensitive. `<expiry>` is a positive Unix timestamp in seconds with no leading zero, 1 to 13 digits. `<ulid>` is 26 characters of Crockford Base32 (`0-9` and `A-Z` except `I`, `L`, `O`, and `U`). A match is 38 to 50 characters.
+
+That length and character set fit both clouds. Azure SQL firewall rule names are 1 to 128 characters from letters, digits, underscores, and hyphens. PostgreSQL Flexible Server firewall rule names are 3 to 128 characters from the same set.
+
+`AzureSqlFirewallRuleProvider` accepts and creates only that exact name. A customer rule, a different prefix, or a `clearance-` name that is not `<expiry>-<ulid>` is refused before any ARM call.
+
+`addRule`, `removeRule`, and `listOwnedRules` on the child-resource writers use a wider allowlist that this canonical name also satisfies: `clearance-` plus 8 to 118 characters from `[0-9A-Za-z_-]`, 128 characters maximum. `AllowAllAzureIPs` and `AllowAllWindowsAzureIps` are refused. Resource ids are allowlisted per adapter. Control characters, zero-width characters, and non-NFC text are refused.
 
 TTL is an integer number of seconds from 1 to 3600. `inf`, fractions, and strings are refused. This package does not schedule expiry. The private backend's sweeper must call `removeRule`. The exposure bound the hand-run requires is TTL plus the sweep interval (`exposureBoundSeconds`). Cleanup is not blocked by the rule cap.
 
@@ -84,7 +90,7 @@ TTL is an integer number of seconds from 1 to 3600. `inf`, fractions, and string
 
 Every audit event includes:
 
-- `writersVersion`, the `version` in `package.json` (currently `0.0.0`)
+- `writersVersion`, the `version` in `package.json` (currently `0.1.0`)
 - `writersCommitSha`, from the environment variable `CLEARANCE_WRITERS_COMMIT_SHA`
 
 The private backend sets that variable to the full commit it actually deployed: 40 or 64 lowercase hex characters. A missing, short, or malformed value is the literal `unknown`. An operation cannot supply a SHA and have it recorded as this package's commit.

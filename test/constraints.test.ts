@@ -16,7 +16,16 @@ import {
   UNIMPLEMENTED_SERVICES,
 } from "../src/azure/profiles.js";
 import { containsDisallowedCharacters, sha256Hex } from "../src/codec.js";
-import { CLEARANCE_RULE_PREFIX, RULE_NAME, parseRuleName } from "../src/names.js";
+import {
+  CLEARANCE_RULE_NAME,
+  CLEARANCE_RULE_NAME_MAX_LENGTH,
+  CLEARANCE_RULE_NAME_MIN_LENGTH,
+  CLEARANCE_RULE_PREFIX,
+  CLOUD_RULE_NAME_CHARACTERS,
+  RULE_NAME,
+  parseClearanceRuleName,
+  parseRuleName,
+} from "../src/names.js";
 import { MemoryAuditSink, createAzureSqlFirewallWriter } from "../src/index.js";
 import { IP, OTHER_IP, RULE, SQL_ID, TOKEN, addRequest } from "./helpers.js";
 
@@ -91,6 +100,26 @@ describe("encoded constraints", () => {
     assert.equal(parseRuleName(`${CLEARANCE_RULE_PREFIX}${"a".repeat(bodyMin - 1)}`).ok, false);
     assert.ok(clearanceMin > AZURE_SQL_FIREWALL_PROFILE.cloudRuleNameMin);
     assert.ok(clearanceMin > AZURE_POSTGRES_FIREWALL_PROFILE.cloudRuleNameMin);
+    assert.equal(AZURE_SQL_FIREWALL_PROFILE.cloudRuleNameMax, 128);
+    assert.equal(AZURE_POSTGRES_FIREWALL_PROFILE.cloudRuleNameMin, 3);
+    assert.equal(AZURE_POSTGRES_FIREWALL_PROFILE.cloudRuleNameMax, 128);
+    assert.equal(CLEARANCE_RULE_NAME_MIN_LENGTH, 38);
+    assert.equal(CLEARANCE_RULE_NAME_MAX_LENGTH, 50);
+    const ulid = "01HF7YAT00S5WARN4TQ5A8XEWP";
+    const shortest = `${CLEARANCE_RULE_PREFIX}1-${ulid}`;
+    const longest = `${CLEARANCE_RULE_PREFIX}${"9".repeat(13)}-${ulid}`;
+    assert.equal(shortest.length, CLEARANCE_RULE_NAME_MIN_LENGTH);
+    assert.equal(longest.length, CLEARANCE_RULE_NAME_MAX_LENGTH);
+    for (const name of [shortest, longest]) {
+      assert.equal(CLEARANCE_RULE_NAME.test(name), true, name);
+      assert.equal(parseClearanceRuleName(name).ok, true, name);
+      assert.equal(CLOUD_RULE_NAME_CHARACTERS.test(name), true, name);
+      assert.ok(name.length >= AZURE_SQL_FIREWALL_PROFILE.cloudRuleNameMin, name);
+      assert.ok(name.length <= AZURE_SQL_FIREWALL_PROFILE.cloudRuleNameMax, name);
+      assert.ok(name.length >= AZURE_POSTGRES_FIREWALL_PROFILE.cloudRuleNameMin, name);
+      assert.ok(name.length <= AZURE_POSTGRES_FIREWALL_PROFILE.cloudRuleNameMax, name);
+    }
+    assert.equal(parseClearanceRuleName(`${CLEARANCE_RULE_PREFIX}${"9".repeat(14)}-${ulid}`).ok, false);
     for (const service of UNIMPLEMENTED_SERVICES) {
       assert.equal(service.implemented, false, service.id);
       if (service.listShape === "whole-list") {

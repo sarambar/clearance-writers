@@ -32,15 +32,17 @@ export { normalizeAzureLocation } from "./location.js";
 export { InMemoryFirewallWriter } from "./memory-writer.js";
 
 export {
+  CLEARANCE_RULE_NAME,
+  CLEARANCE_RULE_NAME_MAX_LENGTH,
+  CLEARANCE_RULE_NAME_MIN_LENGTH,
   CLEARANCE_RULE_PREFIX,
+  CLOUD_RULE_NAME_CHARACTERS,
   RESERVED_FIREWALL_RULE_NAMES,
-  SBC_RULE_PREFIX,
   isClearanceRuleName,
-  isSbcRuleName,
+  parseClearanceRuleName,
   parseRuleName,
-  parseSbcRuleName,
 } from "./names.js";
-export type { ParsedSbcRuleName } from "./names.js";
+export type { ParsedClearanceRuleName } from "./names.js";
 
 export {
   POSTGRES_FIREWALL_PROPAGATION_WINDOW_SECONDS,
@@ -80,11 +82,11 @@ export {
 export type {
   AzureSqlRuleProvider,
   AzureSqlRuleProviderOptions,
-  SbcRuleView,
+  ClearanceRuleView,
   SqlCloseRuleRequest,
   SqlCloseRuleValue,
-  SqlListSbcRulesRequest,
-  SqlListSbcRulesValue,
+  SqlListClearanceRulesRequest,
+  SqlListClearanceRulesValue,
   SqlOpenRuleRequest,
   SqlOpenRuleValue,
   SqlRuleOutcome,

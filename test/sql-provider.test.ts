@@ -8,8 +8,7 @@ import {
   AZURE_SQL_RULE_PROVIDER_ACTIONS,
   MemoryAuditSink,
   createAzureSqlRuleProvider,
-  isSbcRuleName,
-  parseSbcRuleName,
+  parseClearanceRuleName,
   type HttpTransport,
 } from "../src/index.js";
 import type { HttpRequest, HttpResponse } from "../src/azure/http.js";
@@ -17,9 +16,9 @@ import { SQL_ID, TOKEN } from "./helpers.js";
 
 const IP = "8.8.8.8";
 
-const SBC_RULE = "sbc-1700000600-01HF7YAT00S5WARN4TQ5A8XEWP";
-const SBC_RULE_SAME_ULID = "sbc-1700000900-01HF7YAT00S5WARN4TQ5A8XEWP";
-const SBC_RULE_EXPIRED = "sbc-1699999000-01HF7YAT00S5WARN4TQ5A8XEWQ";
+const LEASE_RULE = "clearance-1700000600-01HF7YAT00S5WARN4TQ5A8XEWP";
+const LEASE_RULE_SAME_ULID = "clearance-1700000900-01HF7YAT00S5WARN4TQ5A8XEWP";
+const LEASE_RULE_EXPIRED = "clearance-1699999000-01HF7YAT00S5WARN4TQ5A8XEWQ";
 const PIN_SHA = "0123456789abcdef0123456789abcdef01234567";
 
 class StrictSqlArm implements HttpTransport {
@@ -132,9 +131,8 @@ describe("azure sql single-rule provider (Slice 2)", () => {
     ]);
   });
 
-  it("validates sbc-<expiry>-<ulid> rule names strictly", () => {
-    assert.equal(isSbcRuleName(SBC_RULE), true);
-    const parsed = parseSbcRuleName(SBC_RULE);
+  it("validates clearance-<expiry>-<ulid> rule names strictly", () => {
+    const parsed = parseClearanceRuleName(LEASE_RULE);
     assert.equal(parsed.ok, true);
     if (parsed.ok) {
       assert.equal(parsed.value.expiresAtSeconds, 1700000600);
@@ -142,12 +140,15 @@ describe("azure sql single-rule provider (Slice 2)", () => {
     }
     for (const bad of [
       "clearance-01HF7YAT00S5WARN4TQ5A8XEWP",
+      "clearance-jobtoken1",
       "AllowAllWindowsAzureIps",
       "customer-office",
-      "sbc-0-01HF7YAT00S5WARN4TQ5A8XEWP",
-      "sbc-1700000600-lowercaseulid00000000000000",
+      "clearance-0-01HF7YAT00S5WARN4TQ5A8XEWP",
+      "clearance-1700000600-lowercaseulid00000000000000",
+      "clearance-1700000600-01HF7YAT00S5WARN4TQ5A8XEWI",
+      "prefix-1700000600-01HF7YAT00S5WARN4TQ5A8XEWP",
     ]) {
-      assert.equal(isSbcRuleName(bad), false);
+      assert.equal(parseClearanceRuleName(bad).ok, false, bad);
     }
   });
 
@@ -159,7 +160,7 @@ describe("azure sql single-rule provider (Slice 2)", () => {
     const opened = await provider.openRule({
       ledgerOwned: true,
       resourceId: SQL_ID,
-      ruleName: SBC_RULE,
+      ruleName: LEASE_RULE,
       ipv4: IP,
       ttlSeconds: 300,
     });
@@ -168,8 +169,8 @@ describe("azure sql single-rule provider (Slice 2)", () => {
     assert.deepEqual(
       arm.requests.map((r) => `${r.method} ${r.path.slice(SQL_ID.length)}`),
       [
-        `GET /firewallRules/${SBC_RULE}`,
-        `PUT /firewallRules/${SBC_RULE}`,
+        `GET /firewallRules/${LEASE_RULE}`,
+        `PUT /firewallRules/${LEASE_RULE}`,
         "GET /firewallRules",
       ],
     );
@@ -177,10 +178,10 @@ describe("azure sql single-rule provider (Slice 2)", () => {
     const closed = await provider.closeRule({
       ledgerOwned: true,
       resourceId: SQL_ID,
-      ruleName: SBC_RULE,
+      ruleName: LEASE_RULE,
     });
     assert.equal(closed.ok, true);
-    assert.equal(arm.rules.has(SBC_RULE), false);
+    assert.equal(arm.rules.has(LEASE_RULE), false);
     assert.deepEqual(arm.rules.get("customer-office-vpn"), {
       startIpAddress: "198.51.100.0",
       endIpAddress: "198.51.100.255",
@@ -224,7 +225,7 @@ describe("azure sql single-rule provider (Slice 2)", () => {
       const res = await provider.openRule({
         ledgerOwned: true,
         resourceId: SQL_ID,
-        ruleName: SBC_RULE,
+        ruleName: LEASE_RULE,
         ipv4: IP,
         ttlSeconds: 300,
       });
@@ -235,7 +236,7 @@ describe("azure sql single-rule provider (Slice 2)", () => {
         assert.equal(res.error.removalVerified, true, testCase.label);
         assert.equal(res.error.message.includes(testCase.customerName), false, testCase.label);
       }
-      assert.equal(arm.rules.has(SBC_RULE), false, `${testCase.label}: our rule must be deleted`);
+      assert.equal(arm.rules.has(LEASE_RULE), false, `${testCase.label}: our rule must be deleted`);
       assert.deepEqual(arm.rules.get(testCase.customerName), testCase.customerProps, `${testCase.label}: customer rule untouched`);
       assert.equal(
         audit.events.some((e) => e.detailCode === testCase.expectedDetail && e.outcome === "failed"),
@@ -246,15 +247,15 @@ describe("azure sql single-rule provider (Slice 2)", () => {
     }
   });
 
-  it("open read-back fails closed and removes OUR rule when our sbc- rule has a range, wrong IP, or an extra sbc- rule exists for the same lease", async () => {
+  it("open read-back fails closed and removes OUR rule when our clearance- rule has a range, wrong IP, or an extra clearance- rule exists for the same lease", async () => {
     const armRange = new StrictSqlArm();
     armRange.listOverride = (name, props) =>
-      name === SBC_RULE ? { startIpAddress: IP, endIpAddress: "8.8.8.20" } : props;
+      name === LEASE_RULE ? { startIpAddress: IP, endIpAddress: "8.8.8.20" } : props;
     const { provider: providerRange } = makeProvider(armRange);
     const resRange = await providerRange.openRule({
       ledgerOwned: true,
       resourceId: SQL_ID,
-      ruleName: SBC_RULE,
+      ruleName: LEASE_RULE,
       ipv4: IP,
       ttlSeconds: 300,
     });
@@ -263,15 +264,15 @@ describe("azure sql single-rule provider (Slice 2)", () => {
       assert.equal(resRange.error.code, "verify_failed");
       assert.equal(resRange.error.removalVerified, true);
     }
-    assert.equal(armRange.rules.has(SBC_RULE), false);
+    assert.equal(armRange.rules.has(LEASE_RULE), false);
 
     const armExtra = new StrictSqlArm();
-    armExtra.rules.set(SBC_RULE_SAME_ULID, { startIpAddress: "1.1.1.1", endIpAddress: "1.1.1.1" });
+    armExtra.rules.set(LEASE_RULE_SAME_ULID, { startIpAddress: "1.1.1.1", endIpAddress: "1.1.1.1" });
     const { provider: providerExtra } = makeProvider(armExtra);
     const resExtra = await providerExtra.openRule({
       ledgerOwned: true,
       resourceId: SQL_ID,
-      ruleName: SBC_RULE,
+      ruleName: LEASE_RULE,
       ipv4: IP,
       ttlSeconds: 300,
     });
@@ -280,19 +281,19 @@ describe("azure sql single-rule provider (Slice 2)", () => {
       assert.equal(resExtra.error.code, "verify_failed");
       assert.equal(resExtra.error.removalVerified, true);
     }
-    assert.equal(armExtra.rules.has(SBC_RULE), false);
+    assert.equal(armExtra.rules.has(LEASE_RULE), false);
   });
 
   it("collision fails closed with rule_conflict and zero PUTs regardless of existing IP", async () => {
     for (const existingIp of ["1.1.1.1", IP]) {
       const arm = new StrictSqlArm();
-      arm.rules.set(SBC_RULE, { startIpAddress: existingIp, endIpAddress: existingIp });
+      arm.rules.set(LEASE_RULE, { startIpAddress: existingIp, endIpAddress: existingIp });
       const { provider } = makeProvider(arm);
 
       const res = await provider.openRule({
         ledgerOwned: true,
         resourceId: SQL_ID,
-        ruleName: SBC_RULE,
+        ruleName: LEASE_RULE,
         ipv4: IP,
         ttlSeconds: 300,
       });
@@ -302,7 +303,7 @@ describe("azure sql single-rule provider (Slice 2)", () => {
         assert.equal(res.error.ruleApplied, false);
       }
       assert.equal(arm.requests.some((r) => r.method === "PUT"), false);
-      assert.deepEqual(arm.rules.get(SBC_RULE), { startIpAddress: existingIp, endIpAddress: existingIp });
+      assert.deepEqual(arm.rules.get(LEASE_RULE), { startIpAddress: existingIp, endIpAddress: existingIp });
     }
   });
 
@@ -314,7 +315,7 @@ describe("azure sql single-rule provider (Slice 2)", () => {
     const resAbsent = await pAbsent.openRule({
       ledgerOwned: true,
       resourceId: SQL_ID,
-      ruleName: SBC_RULE,
+      ruleName: LEASE_RULE,
       ipv4: IP,
       ttlSeconds: 300,
     });
@@ -335,7 +336,7 @@ describe("azure sql single-rule provider (Slice 2)", () => {
     const resApplied = await pApplied.openRule({
       ledgerOwned: true,
       resourceId: SQL_ID,
-      ruleName: SBC_RULE,
+      ruleName: LEASE_RULE,
       ipv4: IP,
       ttlSeconds: 300,
     });
@@ -353,7 +354,7 @@ describe("azure sql single-rule provider (Slice 2)", () => {
     const res503 = await p503.openRule({
       ledgerOwned: true,
       resourceId: SQL_ID,
-      ruleName: SBC_RULE,
+      ruleName: LEASE_RULE,
       ipv4: IP,
       ttlSeconds: 300,
     });
@@ -366,20 +367,33 @@ describe("azure sql single-rule provider (Slice 2)", () => {
     }
   });
 
-  it("refuses non-sbc- rule deletes with zero ARM calls and detects leftover after delete", async () => {
+  it("refuses names outside clearance-<expiry>-<ulid> before any ARM call and detects leftover after delete", async () => {
     const arm = new StrictSqlArm();
     arm.rules.set("customer-vpn", { startIpAddress: "1.1.1.1", endIpAddress: "1.1.1.1" });
-    arm.rules.set(SBC_RULE, { startIpAddress: IP, endIpAddress: IP });
+    arm.rules.set(LEASE_RULE, { startIpAddress: IP, endIpAddress: IP });
     const { provider } = makeProvider(arm);
 
-    const refused = await provider.closeRule({
-      ledgerOwned: true,
-      resourceId: SQL_ID,
-      ruleName: "customer-vpn",
-    });
-    assert.equal(refused.ok, false);
-    if (!refused.ok) {
-      assert.equal(refused.error.code, "invalid_rule_name");
+    for (const ruleName of ["customer-vpn", "clearance-jobtoken1", "clearance-1700000600-01HF7YAT00S5WARN4TQ5A8XEWI"]) {
+      const refused = await provider.closeRule({
+        ledgerOwned: true,
+        resourceId: SQL_ID,
+        ruleName,
+      });
+      assert.equal(refused.ok, false, ruleName);
+      if (!refused.ok) {
+        assert.equal(refused.error.code, "invalid_rule_name", ruleName);
+      }
+      const opened = await provider.openRule({
+        ledgerOwned: true,
+        resourceId: SQL_ID,
+        ruleName,
+        ipv4: IP,
+        ttlSeconds: 300,
+      });
+      assert.equal(opened.ok, false, ruleName);
+      if (!opened.ok) {
+        assert.equal(opened.error.code, "invalid_rule_name", ruleName);
+      }
     }
     assert.equal(arm.requests.length, 0);
 
@@ -387,7 +401,7 @@ describe("azure sql single-rule provider (Slice 2)", () => {
     const leftover = await provider.closeRule({
       ledgerOwned: true,
       resourceId: SQL_ID,
-      ruleName: SBC_RULE,
+      ruleName: LEASE_RULE,
     });
     assert.equal(leftover.ok, false);
     if (!leftover.ok) {
@@ -396,24 +410,26 @@ describe("azure sql single-rule provider (Slice 2)", () => {
     }
   });
 
-  it("listSbcRules returns only sbc- rules with parsed expiry and hides customer rules", async () => {
+  it("listClearanceRules returns only clearance-<expiry>-<ulid> rules with parsed expiry and hides customer rules", async () => {
     const arm = new StrictSqlArm();
     arm.rules.set("customer-secret-rule", { startIpAddress: "1.1.1.1", endIpAddress: "1.1.1.1" });
-    arm.rules.set(SBC_RULE, { startIpAddress: IP, endIpAddress: IP });
-    arm.rules.set(SBC_RULE_EXPIRED, { startIpAddress: "9.9.9.9", endIpAddress: "9.9.9.9" });
+    arm.rules.set("clearance-jobtoken1", { startIpAddress: "2.2.2.2", endIpAddress: "2.2.2.2" });
+    arm.rules.set(LEASE_RULE, { startIpAddress: IP, endIpAddress: IP });
+    arm.rules.set(LEASE_RULE_EXPIRED, { startIpAddress: "9.9.9.9", endIpAddress: "9.9.9.9" });
     const { provider, audit } = makeProvider(arm);
 
-    const listed = await provider.listSbcRules({ resourceId: SQL_ID });
+    const listed = await provider.listClearanceRules({ resourceId: SQL_ID });
     assert.equal(listed.ok, true);
     if (listed.ok) {
       assert.deepEqual(
         listed.value.rules.map((r) => ({ name: r.ruleName, exp: r.expiresAtSeconds })),
         [
-          { name: SBC_RULE, exp: 1700000600 },
-          { name: SBC_RULE_EXPIRED, exp: 1699999000 },
+          { name: LEASE_RULE, exp: 1700000600 },
+          { name: LEASE_RULE_EXPIRED, exp: 1699999000 },
         ],
       );
       assert.equal(JSON.stringify(listed.value).includes("customer-secret-rule"), false);
+      assert.equal(JSON.stringify(listed.value).includes("clearance-jobtoken1"), false);
     }
     assert.equal(JSON.stringify(audit.events).includes("customer-secret-rule"), false);
   });

@@ -55,7 +55,7 @@ interface FailureRule {
   remaining: number;
 }
 
-const NAME_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
+const NAME_CHARACTERS = /^[0-9A-Za-z_-]+$/;
 
 /** In-memory ARM stand-in. It is not live Azure. */
 export class FakeArm implements HttpTransport {
@@ -490,10 +490,10 @@ function validateCloudName(server: StoredServer, name: string): HttpResponse | n
   if (name.length === 0) {
     return armError(400, "FirewallRuleNameEmpty", "The provided firewall rule name is empty.");
   }
-  if (name.length > 128) {
+  if (name.length > server.profile.cloudRuleNameMax) {
     return armError(400, "FirewallRuleNameTooLong", "The provided firewall rule name is too long.");
   }
-  if (name.length < server.profile.cloudRuleNameMin || !NAME_PATTERN.test(name)) {
+  if (name.length < server.profile.cloudRuleNameMin || !NAME_CHARACTERS.test(name)) {
     return armError(400, "FirewallRuleNameInvalid", "The provided firewall rule name contains special characters.");
   }
   return null;
