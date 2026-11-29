@@ -20,7 +20,7 @@ import {
 } from "../src/index.js";
 import { FOREIGN_IP, IP, NOW, PG_ID, RULE, SQL_ID, TOKEN, addRequest } from "./helpers.js";
 
-const SBC_RULE = "sbc-1700000600-01HF7YAT00S5WARN4TQ5A8XEWP";
+const LEASE_RULE = "sarambar-1700000600-01HF7YAT00S5WARN4TQ5A8XEWP";
 const PUBLIC_IP = "8.8.8.8";
 
 function makeJwt(expSeconds: number): string {
@@ -209,7 +209,7 @@ describe("TLA+ audit Slice A regressions", () => {
       const sqlRes = await sqlProvider.openRule({
         ledgerOwned: true,
         resourceId: SQL_ID,
-        ruleName: SBC_RULE,
+        ruleName: LEASE_RULE,
         ipv4: PUBLIC_IP,
         ttlSeconds: 300,
       });
@@ -562,7 +562,7 @@ describe("TLA+ audit Slice A regressions", () => {
     fakeEventual.seedServer({
       resourceId: SQL_ID,
       location: "centralus",
-      rules: [{ name: SBC_RULE, startIpv4: PUBLIC_IP, endIpv4: PUBLIC_IP }],
+      rules: [{ name: LEASE_RULE, startIpv4: PUBLIC_IP, endIpv4: PUBLIC_IP }],
     });
     let staleGetsRemaining = 2;
     let postDeleteGets = 0;
@@ -581,7 +581,7 @@ describe("TLA+ audit Slice A regressions", () => {
             status: 200,
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
-              name: SBC_RULE,
+              name: LEASE_RULE,
               properties: { startIpAddress: PUBLIC_IP, endIpAddress: PUBLIC_IP },
             }),
           };
@@ -601,7 +601,7 @@ describe("TLA+ audit Slice A regressions", () => {
     const eventualRes = await providerEventual.closeRule({
       ledgerOwned: true,
       resourceId: SQL_ID,
-      ruleName: SBC_RULE,
+      ruleName: LEASE_RULE,
     });
     assert.equal(eventualRes.ok, true);
     if (eventualRes.ok) {
@@ -616,7 +616,7 @@ describe("TLA+ audit Slice A regressions", () => {
     fakeStuck.seedServer({
       resourceId: SQL_ID,
       location: "centralus",
-      rules: [{ name: SBC_RULE, startIpv4: PUBLIC_IP, endIpv4: PUBLIC_IP }],
+      rules: [{ name: LEASE_RULE, startIpv4: PUBLIC_IP, endIpv4: PUBLIC_IP }],
     });
     let stuckPostDeleteGets = 0;
     const stuckTransport = wrapFakeArm(fakeStuck, async (req, next) => {
@@ -638,7 +638,7 @@ describe("TLA+ audit Slice A regressions", () => {
     const stuckRes = await providerStuck.closeRule({
       ledgerOwned: true,
       resourceId: SQL_ID,
-      ruleName: SBC_RULE,
+      ruleName: LEASE_RULE,
     });
     assert.equal(stuckRes.ok, false);
     assert.ok(stuckPostDeleteGets > 1 && stuckPostDeleteGets <= 5, `expected bounded re-checks, got ${stuckPostDeleteGets}`);
@@ -741,7 +741,7 @@ describe("TLA+ audit Slice A regressions", () => {
     const res = await provider.openRule({
       ledgerOwned: true,
       resourceId: SQL_ID,
-      ruleName: SBC_RULE,
+      ruleName: LEASE_RULE,
       ipv4: PUBLIC_IP,
       ttlSeconds: 300,
     });
@@ -782,7 +782,7 @@ describe("TLA+ audit Slice A regressions", () => {
     const fake503 = new FakeArm();
     fake503.seedServer({ resourceId: SQL_ID, location: "centralus", rules: [] });
     fake503.failMatching(
-      { method: "PUT", pathIncludes: `/firewallRules/${SBC_RULE}` },
+      { method: "PUT", pathIncludes: `/firewallRules/${LEASE_RULE}` },
       {
         status: 503,
         code: "ServiceUnavailable",
@@ -800,7 +800,7 @@ describe("TLA+ audit Slice A regressions", () => {
     const res503 = await provider503.openRule({
       ledgerOwned: true,
       resourceId: SQL_ID,
-      ruleName: SBC_RULE,
+      ruleName: LEASE_RULE,
       ipv4: PUBLIC_IP,
       ttlSeconds: 300,
     });
@@ -816,7 +816,7 @@ describe("TLA+ audit Slice A regressions", () => {
     const fake429 = new FakeArm();
     fake429.seedServer({ resourceId: SQL_ID, location: "centralus", rules: [] });
     fake429.failMatching(
-      { method: "PUT", pathIncludes: `/firewallRules/${SBC_RULE}` },
+      { method: "PUT", pathIncludes: `/firewallRules/${LEASE_RULE}` },
       { status: 429, code: "TooManyFirewallRules", message: "The provided firewall rules are over the limit." },
       1,
     );
@@ -830,7 +830,7 @@ describe("TLA+ audit Slice A regressions", () => {
     const res429 = await provider429.openRule({
       ledgerOwned: true,
       resourceId: SQL_ID,
-      ruleName: SBC_RULE,
+      ruleName: LEASE_RULE,
       ipv4: PUBLIC_IP,
       ttlSeconds: 300,
     });
@@ -848,7 +848,7 @@ describe("TLA+ audit Slice A regressions", () => {
     fakeClose.seedServer({
       resourceId: SQL_ID,
       location: "centralus",
-      rules: [{ name: SBC_RULE, startIpv4: PUBLIC_IP, endIpv4: PUBLIC_IP }],
+      rules: [{ name: LEASE_RULE, startIpv4: PUBLIC_IP, endIpv4: PUBLIC_IP }],
     });
     const closeAudit: AuditSink = {
       async emit(event: AuditEvent) {
@@ -866,7 +866,7 @@ describe("TLA+ audit Slice A regressions", () => {
       now: () => NOW,
       sleep: async () => undefined,
     });
-    const closed = await sqlProvider.closeRule({ ledgerOwned: true, resourceId: SQL_ID, ruleName: SBC_RULE });
+    const closed = await sqlProvider.closeRule({ ledgerOwned: true, resourceId: SQL_ID, ruleName: LEASE_RULE });
     assert.equal(closed.ok, true);
     const closeIntentIdx = timelineClose.indexOf("audit:remove:intent:succeeded");
     const closeDeleteIdx = timelineClose.indexOf("http:DELETE");
@@ -900,7 +900,7 @@ describe("TLA+ audit Slice A regressions", () => {
     const rolledBack = await rollbackProvider.openRule({
       ledgerOwned: true,
       resourceId: SQL_ID,
-      ruleName: SBC_RULE,
+      ruleName: LEASE_RULE,
       ipv4: PUBLIC_IP,
       ttlSeconds: 300,
     });
@@ -988,7 +988,7 @@ describe("TLA+ audit Slice A regressions", () => {
       const sqlOutcome = await sqlProvider.openRule({
         ledgerOwned: true,
         resourceId: SQL_ID,
-        ruleName: SBC_RULE,
+        ruleName: LEASE_RULE,
         ipv4: PUBLIC_IP,
         ttlSeconds: 600,
       });
@@ -1069,7 +1069,7 @@ describe("TLA+ audit Slice A regressions", () => {
         clockMs += ms;
       },
     });
-    const res = await arm.put(`${SQL_ID}/firewallRules/${SBC_RULE}`, AZURE_SQL_FIREWALL_PROFILE.apiVersion, {
+    const res = await arm.put(`${SQL_ID}/firewallRules/${LEASE_RULE}`, AZURE_SQL_FIREWALL_PROFILE.apiVersion, {
       properties: { startIpAddress: PUBLIC_IP, endIpAddress: PUBLIC_IP },
     });
     assert.equal(res.ok, false);
@@ -1117,7 +1117,7 @@ describe("TLA+ audit Slice A regressions", () => {
         retryClockMs += ms;
       },
     });
-    const retryRes = await armRetry.put(`${SQL_ID}/firewallRules/${SBC_RULE}`, AZURE_SQL_FIREWALL_PROFILE.apiVersion, {
+    const retryRes = await armRetry.put(`${SQL_ID}/firewallRules/${LEASE_RULE}`, AZURE_SQL_FIREWALL_PROFILE.apiVersion, {
       properties: { startIpAddress: PUBLIC_IP, endIpAddress: PUBLIC_IP },
     });
     assert.equal(retryRes.ok, false);
@@ -1178,7 +1178,7 @@ describe("TLA+ audit Slice A regressions", () => {
       const outcome = await provider.openRule({
         ledgerOwned: true,
         resourceId: SQL_ID,
-        ruleName: SBC_RULE,
+        ruleName: LEASE_RULE,
         ipv4: PUBLIC_IP,
         ttlSeconds: 600,
       });
@@ -1259,7 +1259,7 @@ describe("TLA+ audit Slice A regressions", () => {
       const sqlRes = await sqlProvider.openRule({
         ledgerOwned: true,
         resourceId: SQL_ID,
-        ruleName: SBC_RULE,
+        ruleName: LEASE_RULE,
         ipv4: PUBLIC_IP,
         ttlSeconds: 600,
       });
@@ -1300,7 +1300,7 @@ describe("TLA+ audit Slice A regressions", () => {
     const fake400 = new FakeArm();
     fake400.seedServer({ resourceId: SQL_ID, location: "centralus", rules: [] });
     fake400.failMatching(
-      { method: "PUT", pathIncludes: `/firewallRules/${SBC_RULE}` },
+      { method: "PUT", pathIncludes: `/firewallRules/${LEASE_RULE}` },
       { status: 400, code: "InvalidRequest", message: "invalid ip" },
       1,
     );
@@ -1314,7 +1314,7 @@ describe("TLA+ audit Slice A regressions", () => {
     const res400 = await provider400.openRule({
       ledgerOwned: true,
       resourceId: SQL_ID,
-      ruleName: SBC_RULE,
+      ruleName: LEASE_RULE,
       ipv4: PUBLIC_IP,
       ttlSeconds: 600,
     });
@@ -1335,7 +1335,7 @@ describe("TLA+ audit Slice A regressions", () => {
       const fakeSql = new FakeArm();
       fakeSql.seedServer({ resourceId: SQL_ID, location: "centralus", rules: [] });
       fakeSql.failMatching(
-        { method: "PUT", pathIncludes: `/firewallRules/${SBC_RULE}` },
+        { method: "PUT", pathIncludes: `/firewallRules/${LEASE_RULE}` },
         { status: tc.status, code: tc.code, message: tc.message },
         1,
       );
@@ -1349,7 +1349,7 @@ describe("TLA+ audit Slice A regressions", () => {
       const sqlRes = await sqlProvider.openRule({
         ledgerOwned: true,
         resourceId: SQL_ID,
-        ruleName: SBC_RULE,
+        ruleName: LEASE_RULE,
         ipv4: PUBLIC_IP,
         ttlSeconds: 600,
       });
@@ -1406,8 +1406,8 @@ describe("TLA+ audit Slice A regressions", () => {
             status: 200,
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
-              id: `${SQL_ID}/firewallRules/${SBC_RULE}`,
-              name: SBC_RULE,
+              id: `${SQL_ID}/firewallRules/${LEASE_RULE}`,
+              name: LEASE_RULE,
               properties: { startIpAddress: PUBLIC_IP, endIpAddress: PUBLIC_IP },
             }),
           };
@@ -1418,7 +1418,7 @@ describe("TLA+ audit Slice A regressions", () => {
       now: () => NOW,
       sleep: async () => undefined,
     });
-    const putResult = await putArm.put(`${SQL_ID}/firewallRules/${SBC_RULE}`, AZURE_SQL_FIREWALL_PROFILE.apiVersion, {
+    const putResult = await putArm.put(`${SQL_ID}/firewallRules/${LEASE_RULE}`, AZURE_SQL_FIREWALL_PROFILE.apiVersion, {
       properties: { startIpAddress: PUBLIC_IP, endIpAddress: PUBLIC_IP },
     });
     assert.equal(putResult.ok, true, "Location poll ending with 200+resource body must succeed");
@@ -1449,7 +1449,7 @@ describe("TLA+ audit Slice A regressions", () => {
       now: () => NOW,
       sleep: async () => undefined,
     });
-    const delResult = await delArm.delete(`${SQL_ID}/firewallRules/${SBC_RULE}`, AZURE_SQL_FIREWALL_PROFILE.apiVersion);
+    const delResult = await delArm.delete(`${SQL_ID}/firewallRules/${LEASE_RULE}`, AZURE_SQL_FIREWALL_PROFILE.apiVersion);
     assert.equal(delResult.ok, true, "Location poll ending with 204 must succeed");
     assert.equal(delPolls, 2);
   });
@@ -1461,7 +1461,7 @@ describe("TLA+ audit Slice A regressions", () => {
       resourceId: SQL_ID,
       location: "centralus",
       lro: "async",
-      rules: [{ name: SBC_RULE, startIpv4: PUBLIC_IP, endIpv4: PUBLIC_IP }],
+      rules: [{ name: LEASE_RULE, startIpv4: PUBLIC_IP, endIpv4: PUBLIC_IP }],
     });
     const sqlTransport = wrapFakeArm(fakeSql, async (req, next) => {
       if (req.method === "GET" && req.url.includes("/operationResults/")) {
@@ -1486,7 +1486,7 @@ describe("TLA+ audit Slice A regressions", () => {
     const closed = await sqlProvider.closeRule({
       ledgerOwned: true,
       resourceId: SQL_ID,
-      ruleName: SBC_RULE,
+      ruleName: LEASE_RULE,
     });
     assert.equal(closed.ok, true);
     if (closed.ok) {
@@ -1560,7 +1560,7 @@ describe("TLA+ audit Slice A regressions", () => {
         backoffDelays.push(ms);
       },
     });
-    const backoffRes = await armBackoff.put(`${SQL_ID}/firewallRules/${SBC_RULE}`, AZURE_SQL_FIREWALL_PROFILE.apiVersion, {
+    const backoffRes = await armBackoff.put(`${SQL_ID}/firewallRules/${LEASE_RULE}`, AZURE_SQL_FIREWALL_PROFILE.apiVersion, {
       properties: { startIpAddress: PUBLIC_IP, endIpAddress: PUBLIC_IP },
     });
     assert.equal(backoffRes.ok, true);
@@ -1598,7 +1598,7 @@ describe("TLA+ audit Slice A regressions", () => {
         headerDelays.push(ms);
       },
     });
-    const headersRes = await armHeaders.put(`${SQL_ID}/firewallRules/${SBC_RULE}`, AZURE_SQL_FIREWALL_PROFILE.apiVersion, {
+    const headersRes = await armHeaders.put(`${SQL_ID}/firewallRules/${LEASE_RULE}`, AZURE_SQL_FIREWALL_PROFILE.apiVersion, {
       properties: { startIpAddress: PUBLIC_IP, endIpAddress: PUBLIC_IP },
     });
     assert.equal(headersRes.ok, true);

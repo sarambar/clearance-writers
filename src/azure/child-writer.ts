@@ -5,7 +5,7 @@ import { buildAuditEvent, type AuditEvent, type AuditOperation, type AuditOutcom
 import { PUBLIC_ACCESS_DISABLED_MESSAGE, writerError, WriterError } from "../errors.js";
 import { parseIpv4 } from "../ip.js";
 import { normalizeAzureLocation } from "../location.js";
-import { isClearanceRuleName } from "../names.js";
+import { isSarambarRuleName } from "../names.js";
 import { WRITERS_VERSION } from "../provenance.js";
 import { validateAddRequest, validateListRequest, validateRemoveRequest } from "../request.js";
 import type {
@@ -714,7 +714,7 @@ function parseRule(body: unknown): RuleView | null {
     ruleName: record.name,
     startIpv4: start,
     endIpv4: end,
-    owned: isClearanceRuleName(record.name),
+    owned: isSarambarRuleName(record.name),
     providerId: typeof record.id === "string" ? record.id : null,
   };
 }

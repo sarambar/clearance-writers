@@ -4,7 +4,7 @@
 import { buildAuditEvent, type AuditEvent, type AuditOperation, type AuditOutcome, type AuditSink } from "../audit.js";
 import { writerError, type WriterError } from "../errors.js";
 import { parseAllowAddress, parseIpv4, parseTtlSeconds, STRICT_IP_POLICY } from "../ip.js";
-import { parseSbcRuleName, RESERVED_FIREWALL_RULE_NAMES } from "../names.js";
+import { parseSarambarRuleName, RESERVED_FIREWALL_RULE_NAMES } from "../names.js";
 import { WRITERS_VERSION } from "../provenance.js";
 import { ArmClient, isDefinitePutRejection, type ArmCall } from "./arm.js";
 import type { ArmTokenProvider, HttpTransport } from "./http.js";
@@ -54,7 +54,7 @@ export interface SqlCloseRuleRequest {
   ruleName: string;
 }
 
-export interface SqlListSbcRulesRequest {
+export interface SqlListSarambarRulesRequest {
   resourceId: string;
 }
 
@@ -72,7 +72,7 @@ export interface SqlCloseRuleValue {
   removalVerified: true;
 }
 
-export interface SbcRuleView {
+export interface SarambarRuleView {
   ruleName: string;
   expiresAtSeconds: number;
   ulid: string;
@@ -80,9 +80,9 @@ export interface SbcRuleView {
   endIpv4: string;
 }
 
-export interface SqlListSbcRulesValue {
+export interface SqlListSarambarRulesValue {
   resourceId: string;
-  rules: SbcRuleView[];
+  rules: SarambarRuleView[];
 }
 
 export type SqlRuleOutcome<T> =
@@ -92,7 +92,7 @@ export type SqlRuleOutcome<T> =
 export interface AzureSqlRuleProvider {
   openRule(request: SqlOpenRuleRequest): Promise<SqlRuleOutcome<SqlOpenRuleValue>>;
   closeRule(request: SqlCloseRuleRequest): Promise<SqlRuleOutcome<SqlCloseRuleValue>>;
-  listSbcRules(request: SqlListSbcRulesRequest): Promise<SqlRuleOutcome<SqlListSbcRulesValue>>;
+  listSarambarRules(request: SqlListSarambarRulesRequest): Promise<SqlRuleOutcome<SqlListSarambarRulesValue>>;
 }
 
 interface AuditFields {
@@ -158,8 +158,8 @@ interface ReadBackViolation {
  * customer rule names or IP addresses (B-T6).
  * Legitimate customer rules (including CIDR/IP ranges such as office VPNs) are
  * ignored completely. Only allow-all (0.0.0.0-255.255.255.255), allow-Azure-services
- * (0.0.0.0-0.0.0.0 / reserved Azure names), or our own sbc- rule being missing,
- * mismatched, duplicated, or accompanied by an extra sbc- rule for this lease fail closed.
+ * (0.0.0.0-0.0.0.0 / reserved Azure names), or our own sarambar- rule being missing,
+ * mismatched, duplicated, or accompanied by an extra sarambar- rule for this lease fail closed.
  */
 function inspectServerRules(
   rules: readonly ParsedFirewallRule[],
@@ -198,12 +198,12 @@ function inspectServerRules(
       matchedOwnRule = true;
       continue;
     }
-    const parsedOther = parseSbcRuleName(rule.name);
+    const parsedOther = parseSarambarRuleName(rule.name);
     if (parsedOther.ok && parsedOther.value.ulid === expectedUlid) {
       return {
         code: "verify_failed",
         detailCode: "verify_failed",
-        message: "Firewall rule read-back detected an extra sbc- rule for this lease.",
+        message: "Firewall rule read-back detected an extra sarambar- rule for this lease.",
       };
     }
   }
@@ -241,7 +241,7 @@ export class AzureSqlFirewallRuleProvider implements AzureSqlRuleProvider {
       now: this.now,
       sleep: this.sleep,
       inlineThrottleRetry: false,
-      userAgent: `clearance-writers/${WRITERS_VERSION} (${AZURE_SQL_FIREWALL_PROFILE.id})`,
+      userAgent: `sarambar-writers/${WRITERS_VERSION} (${AZURE_SQL_FIREWALL_PROFILE.id})`,
     });
   }
 
@@ -257,7 +257,7 @@ export class AzureSqlFirewallRuleProvider implements AzureSqlRuleProvider {
     if (!parsedParent.ok) {
       return this.denied("add", parsedParent.error, emptyFields());
     }
-    const parsedName = parseSbcRuleName(request.ruleName);
+    const parsedName = parseSarambarRuleName(request.ruleName);
     if (!parsedName.ok) {
       return this.denied("add", parsedName.error, emptyFields());
     }
@@ -394,11 +394,11 @@ export class AzureSqlFirewallRuleProvider implements AzureSqlRuleProvider {
     if (!parsedParent.ok) {
       return this.denied("remove", parsedParent.error, emptyFields());
     }
-    const parsedName = parseSbcRuleName(request.ruleName);
+    const parsedName = parseSarambarRuleName(request.ruleName);
     if (!parsedName.ok) {
       return this.denied(
         "remove",
-        writerError({ code: "invalid_rule_name", message: "Refusing to touch a rule outside the sbc- naming pattern." }),
+        writerError({ code: "invalid_rule_name", message: "Refusing to touch a rule outside the sarambar-<expiry>-<ulid> naming pattern." }),
         { ...emptyFields(), resourceId: parsedParent.value.canonicalId },
       );
     }
@@ -459,7 +459,7 @@ export class AzureSqlFirewallRuleProvider implements AzureSqlRuleProvider {
     return outcome;
   }
 
-  async listSbcRules(request: SqlListSbcRulesRequest): Promise<SqlRuleOutcome<SqlListSbcRulesValue>> {
+  async listSarambarRules(request: SqlListSarambarRulesRequest): Promise<SqlRuleOutcome<SqlListSarambarRulesValue>> {
     const parsedParent = parseAzureParentId(AZURE_SQL_FIREWALL_PROFILE, request.resourceId);
     if (!parsedParent.ok) {
       return this.denied("list_owned", parsedParent.error, emptyFields());
@@ -475,11 +475,11 @@ export class AzureSqlFirewallRuleProvider implements AzureSqlRuleProvider {
     if (!listed.ok) {
       return this.failed("list_owned", events, listed.error, fields, false, listed.requestId);
     }
-    const sbcRules: SbcRuleView[] = [];
+    const sarambarRules: SarambarRuleView[] = [];
     for (const rule of listed.rules) {
-      const parsed = parseSbcRuleName(rule.name);
+      const parsed = parseSarambarRuleName(rule.name);
       if (parsed.ok) {
-        sbcRules.push({
+        sarambarRules.push({
           ruleName: parsed.value.ruleName,
           expiresAtSeconds: parsed.value.expiresAtSeconds,
           ulid: parsed.value.ulid,
@@ -493,7 +493,7 @@ export class AzureSqlFirewallRuleProvider implements AzureSqlRuleProvider {
       events,
       fields,
       false,
-      { resourceId: parsedParent.value.canonicalId, rules: sbcRules },
+      { resourceId: parsedParent.value.canonicalId, rules: sarambarRules },
       listed.requestId,
     );
   }

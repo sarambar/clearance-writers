@@ -16,7 +16,17 @@ import {
   UNIMPLEMENTED_SERVICES,
 } from "../src/azure/profiles.js";
 import { containsDisallowedCharacters, sha256Hex } from "../src/codec.js";
-import { CLEARANCE_RULE_PREFIX, RULE_NAME, parseRuleName } from "../src/names.js";
+import {
+  CLOUD_RULE_NAME_CHARACTERS,
+  SARAMBAR_ALLOWLIST,
+  SARAMBAR_RULE_NAME,
+  SARAMBAR_RULE_NAME_MAX_LENGTH,
+  SARAMBAR_RULE_NAME_MIN_LENGTH,
+  SARAMBAR_RULE_PREFIX,
+  isSarambarRuleName,
+  parseSarambarAllowlistName,
+  parseSarambarRuleName,
+} from "../src/names.js";
 import { MemoryAuditSink, createAzureSqlFirewallWriter } from "../src/index.js";
 import { IP, OTHER_IP, RULE, SQL_ID, TOKEN, addRequest } from "./helpers.js";
 
@@ -39,10 +49,10 @@ function walk(directory: string): string[] {
   return found;
 }
 
-function ruleNameBodyMin(pattern: RegExp): number {
+function ruleNameBodyBounds(pattern: RegExp): { min: number; max: number } {
   const match = /\{(\d+),(\d+)\}/.exec(pattern.source);
   assert.ok(match, pattern.source);
-  return Number(match[1]);
+  return { min: Number(match[1]), max: Number(match[2]) };
 }
 
 function armClient(handler: (request: HttpRequest) => HttpResponse) {
@@ -68,7 +78,7 @@ describe("encoded constraints", () => {
     assert.equal(containsDisallowedCharacters("é"), false);
     assert.equal(containsDisallowedCharacters("a\u200b"), true);
     assert.equal(containsDisallowedCharacters("a\u202e"), true);
-    assert.equal(containsDisallowedCharacters("clearance-jobtoken1"), false);
+    assert.equal(containsDisallowedCharacters("sarambar-jobtoken1"), false);
   });
 
   it("does not shell out, and does not export a role-definition delete", async () => {
@@ -84,13 +94,48 @@ describe("encoded constraints", () => {
   it("keeps unimplemented services unimplemented, and pins lro and name floors", () => {
     assert.equal(AZURE_SQL_FIREWALL_PROFILE.lro, "sync");
     assert.equal(AZURE_POSTGRES_FIREWALL_PROFILE.lro, "async");
-    const bodyMin = ruleNameBodyMin(RULE_NAME);
-    assert.equal(bodyMin, 8);
-    const clearanceMin = CLEARANCE_RULE_PREFIX.length + bodyMin;
-    assert.equal(parseRuleName(`${CLEARANCE_RULE_PREFIX}${"a".repeat(bodyMin)}`).ok, true);
-    assert.equal(parseRuleName(`${CLEARANCE_RULE_PREFIX}${"a".repeat(bodyMin - 1)}`).ok, false);
-    assert.ok(clearanceMin > AZURE_SQL_FIREWALL_PROFILE.cloudRuleNameMin);
-    assert.ok(clearanceMin > AZURE_POSTGRES_FIREWALL_PROFILE.cloudRuleNameMin);
+    const body = ruleNameBodyBounds(SARAMBAR_ALLOWLIST);
+    assert.equal(body.min, 8);
+    assert.equal(body.max, 119);
+    assert.equal(SARAMBAR_RULE_PREFIX.length, 9);
+    const allowlistMin = SARAMBAR_RULE_PREFIX.length + body.min;
+    const allowlistMax = SARAMBAR_RULE_PREFIX.length + body.max;
+    assert.equal(allowlistMax, 128);
+    assert.equal(parseSarambarAllowlistName(`${SARAMBAR_RULE_PREFIX}${"a".repeat(body.min)}`).ok, true);
+    assert.equal(parseSarambarAllowlistName(`${SARAMBAR_RULE_PREFIX}${"a".repeat(body.min - 1)}`).ok, false);
+    assert.equal(parseSarambarAllowlistName(`${SARAMBAR_RULE_PREFIX}${"a".repeat(body.max)}`).ok, true);
+    assert.equal(parseSarambarAllowlistName(`${SARAMBAR_RULE_PREFIX}${"a".repeat(body.max + 1)}`).ok, false);
+    assert.equal(isSarambarRuleName("sarambar-jobtoken1"), true);
+    assert.equal(isSarambarRuleName("office-vpn"), false);
+    assert.equal(isSarambarRuleName("clearance-jobtoken1"), false);
+    assert.equal(isSarambarRuleName("clearance-1700000600-01HF7YAT00S5WARN4TQ5A8XEWP"), false);
+    assert.ok(allowlistMin > AZURE_SQL_FIREWALL_PROFILE.cloudRuleNameMin);
+    assert.ok(allowlistMin > AZURE_POSTGRES_FIREWALL_PROFILE.cloudRuleNameMin);
+    assert.ok(allowlistMax <= AZURE_SQL_FIREWALL_PROFILE.cloudRuleNameMax);
+    assert.ok(allowlistMax <= AZURE_POSTGRES_FIREWALL_PROFILE.cloudRuleNameMax);
+    assert.equal(AZURE_SQL_FIREWALL_PROFILE.cloudRuleNameMin, 1);
+    assert.equal(AZURE_SQL_FIREWALL_PROFILE.cloudRuleNameMax, 128);
+    assert.equal(AZURE_POSTGRES_FIREWALL_PROFILE.cloudRuleNameMin, 3);
+    assert.equal(AZURE_POSTGRES_FIREWALL_PROFILE.cloudRuleNameMax, 128);
+    assert.equal(SARAMBAR_RULE_NAME_MIN_LENGTH, 37);
+    assert.equal(SARAMBAR_RULE_NAME_MAX_LENGTH, 49);
+    const ulid = "01HF7YAT00S5WARN4TQ5A8XEWP";
+    const shortest = `${SARAMBAR_RULE_PREFIX}1-${ulid}`;
+    const longest = `${SARAMBAR_RULE_PREFIX}${"9".repeat(13)}-${ulid}`;
+    assert.equal(shortest.length, SARAMBAR_RULE_NAME_MIN_LENGTH);
+    assert.equal(longest.length, SARAMBAR_RULE_NAME_MAX_LENGTH);
+    for (const name of [shortest, longest]) {
+      assert.equal(SARAMBAR_RULE_NAME.test(name), true, name);
+      assert.equal(parseSarambarRuleName(name).ok, true, name);
+      assert.equal(isSarambarRuleName(name), true, name);
+      assert.equal(CLOUD_RULE_NAME_CHARACTERS.test(name), true, name);
+      assert.ok(name.length >= AZURE_SQL_FIREWALL_PROFILE.cloudRuleNameMin, name);
+      assert.ok(name.length <= AZURE_SQL_FIREWALL_PROFILE.cloudRuleNameMax, name);
+      assert.ok(name.length >= AZURE_POSTGRES_FIREWALL_PROFILE.cloudRuleNameMin, name);
+      assert.ok(name.length <= AZURE_POSTGRES_FIREWALL_PROFILE.cloudRuleNameMax, name);
+    }
+    assert.equal(parseSarambarRuleName(`${SARAMBAR_RULE_PREFIX}${"9".repeat(14)}-${ulid}`).ok, false);
+    assert.equal(parseSarambarRuleName(`clearance-1700000600-${ulid}`).ok, false);
     for (const service of UNIMPLEMENTED_SERVICES) {
       assert.equal(service.implemented, false, service.id);
       if (service.listShape === "whole-list") {

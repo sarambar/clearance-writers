@@ -15,6 +15,7 @@ import {
   InMemoryFirewallWriter,
   PUBLIC_ACCESS_DISABLED_MESSAGE,
   SQL_RULE_CAP,
+  WRITERS_VERSION,
   type FirewallWriter,
 } from "../src/index.js";
 import { FOREIGN_IP, IP, OTHER_IP, OTHER_RULE, PG_ID, RULE, SQL_ID, addRequest, harness, methods } from "./helpers.js";
@@ -37,18 +38,18 @@ describe("azure sql writer", () => {
     const rules = fake.rulesFor(SQL_ID);
     assert.deepEqual(
       rules?.map((rule) => rule.name).sort(),
-      ["clearance-jobtoken1", "office-vpn"],
+      ["office-vpn", "sarambar-jobtoken1"],
     );
     assert.equal(methods(fake).some((line) => line.startsWith("PUT") && line.endsWith("/firewallRules")), false);
     assert.equal(methods(fake).some((line) => line.endsWith(`/firewallRules/${RULE}`)), true);
     const put = fake.requests.find((request) => request.method === "PUT");
     assert.ok(put);
     assert.equal(new URL(put.url).searchParams.get("api-version"), AZURE_SQL_FIREWALL_API_VERSION);
-    assert.match(put.headers["user-agent"] ?? put.headers["User-Agent"] ?? "", /clearance-writers\/0\.0\.0/);
+    assert.match(put.headers["user-agent"] ?? put.headers["User-Agent"] ?? "", new RegExp(`clearance-writers/${WRITERS_VERSION.replaceAll(".", "\\.")}`));
     assert.equal(delays.length, 0);
     assert.equal(audit.events[0]?.phase, "intent");
     assert.equal(audit.events.at(-1)?.outcome, "succeeded");
-    assert.equal(audit.events.every((event) => event.writersVersion === "0.0.0"), true);
+    assert.equal(audit.events.every((event) => event.writersVersion === WRITERS_VERSION), true);
   });
 
   it("replays the same rule without a second PUT", async () => {

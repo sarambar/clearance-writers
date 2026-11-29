@@ -4,7 +4,7 @@
 import { containsDisallowedCharacters } from "./codec.js";
 import { writerError, type WriterError } from "./errors.js";
 import { parseAllowAddress, parseTtlSeconds, STRICT_IP_POLICY, type IpPolicy, type ParsedAddress } from "./ip.js";
-import { parseOpaqueResourceId, parseRuleName } from "./names.js";
+import { parseOpaqueResourceId, parseSarambarAllowlistName } from "./names.js";
 import type { AddRuleRequest, RemoveRuleRequest } from "./writer.js";
 
 export interface ValidatedAdd {
@@ -38,7 +38,7 @@ export function validateAddRequest(
   if (!resourceId.ok) {
     return resourceId;
   }
-  const ruleName = parseRuleName(request.ruleName);
+  const ruleName = parseSarambarAllowlistName(request.ruleName);
   if (!ruleName.ok) {
     return ruleName;
   }
@@ -89,7 +89,7 @@ export function validateRemoveRequest(
   if (!resourceId.ok) {
     return resourceId;
   }
-  const ruleName = parseRuleName(request.ruleName);
+  const ruleName = parseSarambarAllowlistName(request.ruleName);
   if (!ruleName.ok) {
     return ruleName;
   }

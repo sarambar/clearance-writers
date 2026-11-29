@@ -37,7 +37,10 @@ export interface AzureChildFirewallProfile {
   ruleCap: number | null;
   deleteGuard: "none" | "refuse-last-rule";
   lro: "sync" | "async";
+  /** Inclusive minimum firewall-rule name length this cloud accepts. */
   cloudRuleNameMin: number;
+  /** Inclusive maximum firewall-rule name length this cloud accepts. */
+  cloudRuleNameMax: number;
   permissions: readonly string[];
   cli: CliFlagPin;
   /** What parent read exposes besides the firewall list. */
@@ -76,6 +79,7 @@ export const AZURE_SQL_FIREWALL_PROFILE: AzureChildFirewallProfile = {
   deleteGuard: "none",
   lro: "sync",
   cloudRuleNameMin: 1,
+  cloudRuleNameMax: 128,
   permissions: AZURE_SQL_FIREWALL_ACTIONS,
   knownReadExposure:
     "Microsoft.Sql/servers/read returns administratorLogin and can list database names. It does not return the administrator password. Do not add databases/read or a database login.",
@@ -105,6 +109,7 @@ export const AZURE_POSTGRES_FIREWALL_PROFILE: AzureChildFirewallProfile = {
   deleteGuard: "none",
   lro: "async",
   cloudRuleNameMin: 3,
+  cloudRuleNameMax: 128,
   permissions: AZURE_POSTGRES_FIREWALL_ACTIONS,
   knownReadExposure:
     "Microsoft.DBforPostgreSQL/flexibleServers/read returns administratorLogin. It does not return the administrator password. Do not grant flexibleServers/write or a database login.",
